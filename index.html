@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<!--
+  Exact Simplex & Big-M Solver
+  Copyright (c) 2026 Matin6725 (https://github.com/Matin6725)
+  Licensed under the MIT License (https://opensource.org/licenses/MIT)
+-->
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>حل‌کننده دقیق سیمپلکس و روش M بزرگ (حالت Max)</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="container">
+    <header class="app-header">
+      <h1>حل‌کننده برنامه‌ریزی خطی (سیمپلکس و روش M بزرگ)</h1>
+      <p class="subtitle">
+        محاسبات کاملاً کسری با ساده‌سازی خودکار (ب.م.م)، تشخیص خودکار روش حل، بررسی تمام حالات خاص و حل تمام مسیرها هنگام تساوی متغیر ورودی یا خروجی
+      </p>
+    </header>
+
+    <section class="card control-panel">
+      <div class="dim-controls">
+        <div class="input-group">
+          <label for="numVars">تعداد متغیرها (X):</label>
+          <input type="number" id="numVars" min="1" max="10" value="3" />
+        </div>
+        <div class="input-group">
+          <label for="numCons">تعداد محدودیت‌ها:</label>
+          <input type="number" id="numCons" min="1" max="10" value="2" />
+        </div>
+        <button type="button" id="buildBtn" class="btn btn-secondary">ساخت جدول ورودی</button>
+      </div>
+
+      <div class="presets">
+        <span class="presets-label">مثال‌های آماده:</span>
+        <button type="button" class="btn btn-chip" data-preset="user_bigm">مثال فایل شما (M بزرگ)</button>
+        <button type="button" class="btn btn-chip" data-preset="simplex">سیمپلکس استاندارد</button>
+        <button type="button" class="btn btn-chip" data-preset="tie_enter">تساوی متغیر ورودی</button>
+        <button type="button" class="btn btn-chip" data-preset="tie_leave">تساوی متغیر خروجی</button>
+        <button type="button" class="btn btn-chip" data-preset="infinite">بی‌نهایت جواب</button>
+        <button type="button" class="btn btn-chip" data-preset="infeasible">ناشدنی (بدون جواب)</button>
+        <button type="button" class="btn btn-chip" data-preset="unbounded">نامحدود</button>
+      </div>
+    </section>
+
+    <section class="card problem-form">
+      <div class="form-block">
+        <h2>تابع هدف (فقط بیشینه‌سازی Max)</h2>
+        <div class="objective-row">
+          <span class="math-label" dir="ltr">Max Z =</span>
+          <div id="objectiveInputs" class="equation-inputs"></div>
+        </div>
+      </div>
+
+      <div class="form-block">
+        <h2>محدودیت‌ها</h2>
+        <p class="hint">
+          اعداد صحیح و کسری (مانند <span class="math-inline" dir="ltr">-3/2</span> یا <span class="math-inline" dir="ltr">5</span>) پذیرفته می‌شوند. شرط نامنفی بودن متغیرها (<span class="math-inline" dir="ltr">Xᵢ ≥ 0</span>) به‌صورت پیش‌فرض برقرار است.
+        </p>
+        <div id="constraintsContainer" class="constraints-list"></div>
+      </div>
+
+      <div id="errorBox" class="error-box hidden"></div>
+
+      <div class="actions">
+        <button type="button" id="solveBtn" class="btn btn-primary">حل مسأله</button>
+        <button type="button" id="clearBtn" class="btn btn-outline">پاک کردن مقادیر</button>
+      </div>
+    </section>
+
+    <section id="resultsSection" class="results-section hidden"></section>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
