@@ -228,7 +228,7 @@ class MNum {
 MNum.ZERO = new MNum(Fraction.ZERO, Fraction.ZERO);
 
 /* =========================================================
-   3. موتور حل سیمپلکس و روش M بزرگ با انشعاب کامل در تساوی‌ها
+   3. موتور حل سیمپلکس و روش M بزرگ (پشتیبانی کامل Max و Min)
    ========================================================= */
 
 function formatLinearExpr(terms) {
@@ -249,7 +249,9 @@ function formatLinearExpr(terms) {
   return out === "" ? "0" : out;
 }
 
-function solveLP(cObj, rawConstraints) {
+function solveLP(objType, cObj, rawConstraints) {
+  const isMin = objType === "min";
+  const objLabel = isMin ? "کمینه‌سازی (Min)" : "بیشینه‌سازی (Max)";
   const numDecisionVars = cObj.length;
   const preprocessingNotes = [];
 
@@ -273,10 +275,10 @@ function solveLP(cObj, rawConstraints) {
 
   // تشخیص خودکار روش حل
   const useBigM = constraints.some((c) => c.op !== "<=");
-  const methodName = useBigM ? "روش M بزرگ (Big-M)" : "روش سیمپلکس استاندارد";
+  const methodName = `${useBigM ? "روش M بزرگ (Big-M)" : "روش سیمپلکس استاندارد"} — ${objLabel}`;
   const methodReason = useBigM
-    ? "چون حداقل یک محدودیت از نوع (≥) یا (=) وجود دارد، از روش M بزرگ استفاده شد."
-    : "چون تمام محدودیت‌ها از نوع (≤) با سمت راست نامنفی هستند، از روش سیمپلکس استاندارد استفاده شد.";
+    ? `چون حداقل یک محدودیت از نوع (≥) یا (=) وجود دارد، از روش M بزرگ برای ${objLabel} استفاده شد.`
+    : `چون تمام محدودیت‌ها از نوع (≤) با سمت راست نامنفی هستند، از روش سیمپلکس استاندارد برای ${objLabel} استفاده شد.`;
 
   // ساخت ستون‌ها دقیقاً با ترتیب: X1..Xn ، سپس S_i ، سپس R_i
   const colNames = [];
@@ -344,7 +346,9 @@ function solveLP(cObj, rawConstraints) {
     standardConstraintTexts.push(`${formatLinearExpr(terms)} = ${con.rhs.toString()}`);
   });
 
-  // ساخت سطر z اولیه: Z - c1*X1 - c2*X2 - ... + M*R1 + M*R2 = 0
+  // ساخت سطر z اولیه:
+  // حالت Max: Z - c1*X1 - ... + M*R1 + M*R2 = 0
+  // حالت Min: Z - c1*X1 - ... - M*R1 - M*R2 = 0
   let zRow = Array.from({ length: numVars + 1 }, () => MNum.ZERO);
   const objTerms = [];
   for (let j = 0; j < numDecisionVars; j++) {
@@ -352,8 +356,9 @@ function solveLP(cObj, rawConstraints) {
     objTerms.push({ coeff: cObj[j].neg(), name: `X${j + 1}` });
   }
   const rColsList = [];
+  const artZCoeff = isMin ? Fraction.NEG_ONE : Fraction.ONE;
   for (const [, rCol] of rIndexMap.entries()) {
-    zRow[rCol] = new MNum(Fraction.ONE, Fraction.ZERO);
+    zRow[rCol] = new MNum(artZCoeff, Fraction.ZERO);
     rColsList.push(colNames[rCol]);
   }
 
@@ -371,8 +376,9 @@ function solveLP(cObj, rawConstraints) {
         : `(${absC.toString()})`;
     stdObjText += `${sign}${cStr}${name}`;
   }
+  const mSignStr = isMin ? " - " : " + ";
   for (const rName of rColsList) {
-    stdObjText += ` + M${rName}`;
+    stdObjText += `${mSignStr}M${rName}`;
   }
   stdObjText += " = 0";
 
@@ -380,11 +386,11 @@ function solveLP(cObj, rawConstraints) {
   const initialSteps = [];
   initialSteps.push({
     title: useBigM
-      ? "جدول اولیه (قبل از حذف M از ستون متغیرهای مصنوعی)"
+      ? `جدول اولیه (قبل از حذف ${isMin ? "-M" : "M"} از ستون متغیرهای مصنوعی)`
       : "جدول اولیه سیمپلکس",
     description: useBigM
-      ? "ضرایب تابع هدف در سطر z قرار داده شده و ستون‌های متغیرهای مصنوعی دارای ضریب M هستند."
-      : "جدول پایه اولیه آماده شروع تکرارهای سیمپلکس است.",
+      ? `ضرایب تابع هدف در سطر z قرار داده شده و ستون‌های متغیرهای مصنوعی دارای ضریب ${isMin ? "-M" : "+M"} هستند.`
+      : `جدول پایه اولیه آماده شروع تکرارهای سیمپلکس (${objLabel}) است.`,
     z: [...zRow],
     rows: rows.map((r) => [...r]),
     basis: [...basis],
@@ -395,13 +401,16 @@ function solveLP(cObj, rawConstraints) {
       const bCol = basis[i];
       if (colTypes[bCol] === "R") {
         const bName = colNames[bCol];
-        const nextZ = zRow.map((val, j) =>
-          val.sub(new MNum(rows[i][j], Fraction.ZERO))
-        );
+        // حالت Max: z_new = z_old - M * row_i
+        // حالت Min: z_new = z_old + M * row_i
+        const nextZ = zRow.map((val, j) => {
+          const delta = new MNum(rows[i][j], Fraction.ZERO);
+          return isMin ? val.add(delta) : val.sub(delta);
+        });
         zRow = nextZ;
         initialSteps.push({
-          title: `صفر کردن ضریب M در ستون ${bName}`,
-          description: `عملیات سطری: z_جدید = z_قدیم - M × (${bName})`,
+          title: `صفر کردن ضریب ${isMin ? "-M" : "M"} در ستون ${bName}`,
+          description: `عملیات سطری: z_جدید = z_قدیم ${isMin ? "+" : "-"} M × (${bName})`,
           z: [...zRow],
           rows: rows.map((r) => [...r]),
           basis: [...basis],
@@ -498,6 +507,11 @@ function solveLP(cObj, rawConstraints) {
   let branchLimitHit = false;
   let anyTieOccurred = false;
 
+  const optCondText = isMin
+    ? "تمام ضرایب سطر z نامثبت (≤ 0) هستند"
+    : "تمام ضرایب سطر z نامنفی (≥ 0) هستند";
+  const strictNonBasicText = isMin ? "اکیداً منفی" : "اکیداً مثبت";
+
   function dfs(curZ, curRows, curBasis, steps, visited, branchPathLabels) {
     if (branches.length >= MAX_BRANCHES) {
       branchLimitHit = true;
@@ -522,20 +536,25 @@ function solveLP(cObj, rawConstraints) {
       return;
     }
 
-    // انتخاب متغیر ورودی (منفی‌ترین ضریب در سطر z برای حالت Max)
-    let minVal = MNum.ZERO;
+    // انتخاب متغیر ورودی:
+    // حالت Max: منفی‌ترین ضریب در سطر z (< 0)
+    // حالت Min: مثبت‌ترین ضریب در سطر z (> 0)
+    let bestVal = MNum.ZERO;
     let enterCandidates = [];
     for (let j = 0; j < numVars; j++) {
-      const cmpRes = curZ[j].cmp(minVal);
-      if (cmpRes < 0) {
-        minVal = curZ[j];
+      const cmpRes = curZ[j].cmp(bestVal);
+      const isBetter = isMin ? cmpRes > 0 : cmpRes < 0;
+      const hasBest = isMin ? bestVal.isPos() : bestVal.isNeg();
+
+      if (isBetter) {
+        bestVal = curZ[j];
         enterCandidates = [j];
-      } else if (cmpRes === 0 && minVal.isNeg()) {
+      } else if (cmpRes === 0 && hasBest) {
         enterCandidates.push(j);
       }
     }
 
-    // شرط بهینگی برقرار شد (همه ضرایب سطر z نامنفی هستند)
+    // شرط بهینگی برقرار شد
     if (enterCandidates.length === 0) {
       const sol = extractSolution(curZ, curRows, curBasis);
       const zeroArtificials = hasZeroArtificialInBasis(curBasis, curRows);
@@ -553,7 +572,7 @@ function solveLP(cObj, rawConstraints) {
           steps,
           status: "INFEASIBLE",
           statusTitle: "مسأله ناشدنی است (بدون جواب)",
-          statusDetail: `با وجود رسیدن به شرط توقف (همه ضرایب سطر z نامنفی هستند)، متغیر مصنوعی در پایه با مقدار مثبت باقی مانده است (${posArt.join(" ، ")}). بنابراین ناحیه شدنی تهی است.`,
+          statusDetail: `با وجود رسیدن به شرط توقف (${optCondText})، متغیر مصنوعی در پایه با مقدار مثبت باقی مانده است (${posArt.join(" ، ")}). بنابراین ناحیه شدنی تهی است.`,
           solution: sol,
           finalZ: curZ,
           finalRows: curRows,
@@ -603,8 +622,7 @@ function solveLP(cObj, rawConstraints) {
             steps,
             status: "OPTIMAL",
             statusTitle: "جواب بهینه یکتا (با نقطه تباهیده)",
-            statusDetail:
-              `مقدار بهینه به دست آمد. متغیر غیرپایه‌ای (${zeroNonBasic.map((j) => colNames[j]).join("، ")}) در سطر z ضریب صفر دارد اما به دلیل تباهیدگی (نسبت صفر)، تغییر پایه روی همین نقطه بهینه باقی می‌ماند.`,
+            statusDetail: `مقدار بهینه به دست آمد. متغیر غیرپایه‌ای (${zeroNonBasic.map((j) => colNames[j]).join("، ")}) در سطر z ضریب صفر دارد اما به دلیل تباهیدگی (نسبت صفر)، تغییر پایه روی همین نقطه بهینه باقی می‌ماند.`,
             solution: sol,
             finalZ: curZ,
             finalRows: curRows,
@@ -622,8 +640,7 @@ function solveLP(cObj, rawConstraints) {
         steps,
         status: "OPTIMAL",
         statusTitle: "جواب بهینه یکتا",
-        statusDetail:
-          "تمام ضرایب سطر z نامنفی، تمام متغیرهای غیرپایه‌ای غیرمصنوعی دارای ضریب اکیداً مثبت، و هیچ متغیر مصنوعی مثبتی در پایه باقی نمانده است.",
+        statusDetail: `${optCondText}، تمام متغیرهای غیرپایه‌ای غیرمصنوعی دارای ضریب ${strictNonBasicText} هستند و هیچ متغیر مصنوعی مثبتی در پایه باقی نمانده است.`,
         solution: sol,
         finalZ: curZ,
         finalRows: curRows,
@@ -679,8 +696,9 @@ function solveLP(cObj, rawConstraints) {
           ops: [],
         };
 
+        // اگر بهترین ستون ورودی ضریب M صفر داشته باشد و متغیر مصنوعی مثبت هنوز در پایه باشد -> ناشدنی
         const isInfeasibleTrap =
-          hasPositiveArtificial(curBasis, curRows) && minVal.m.isZero();
+          hasPositiveArtificial(curBasis, curRows) && bestVal.m.isZero();
 
         branches.push({
           labels: enterTied
@@ -692,8 +710,8 @@ function solveLP(cObj, rawConstraints) {
             ? "مسأله ناشدنی است (بدون جواب)"
             : "مسأله نامحدود است (Unbounded)",
           statusDetail: isInfeasibleTrap
-            ? `هیچ‌یک از ضرایب M منفی نیستند تا متغیر مصنوعی از پایه خارج شود و همچنان متغیر مصنوعی با مقدار مثبت در پایه وجود دارد؛ بنابراین ناحیه شدنی تهی است.`
-            : `متغیر ${colNames[enterCol]} برای ورود انتخاب شد اما تمام درایه‌های ستون آن کوچک‌تر یا مساوی صفر هستند. بنابراین هیچ محدودیتی مانع افزایش بی‌نهایت ${colNames[enterCol]} و تابع هدف Z نیست.`,
+            ? `دیگر هیچ ستونی برای کاهش مجموع متغیرهای مصنوعی وجود ندارد و همچنان متغیر مصنوعی با مقدار مثبت در پایه باقی مانده است؛ بنابراین ناحیه شدنی تهی است.`
+            : `متغیر ${colNames[enterCol]} برای ورود انتخاب شد اما تمام درایه‌های ستون آن کوچک‌تر یا مساوی صفر هستند. بنابراین هیچ محدودیتی مانع ${isMin ? "کاهش بی‌نهایت (∞-)" : "افزایش بی‌نهایت (∞+)"} تابع هدف Z نیست.`,
           solution: extractSolution(curZ, curRows, curBasis),
           finalZ: curZ,
           finalRows: curRows,
@@ -855,6 +873,7 @@ function solveLP(cObj, rawConstraints) {
   dfs(zRow, rows, basis, [], initVisited, []);
 
   return {
+    objType,
     useBigM,
     methodName,
     methodReason,
@@ -877,6 +896,7 @@ function solveLP(cObj, rawConstraints) {
 
 const numVarsInput = document.getElementById("numVars");
 const numConsInput = document.getElementById("numCons");
+const objTypeSelect = document.getElementById("objType");
 const buildBtn = document.getElementById("buildBtn");
 const objectiveInputsEl = document.getElementById("objectiveInputs");
 const constraintsContainerEl = document.getElementById("constraintsContainer");
@@ -886,7 +906,19 @@ const errorBoxEl = document.getElementById("errorBox");
 const resultsSectionEl = document.getElementById("resultsSection");
 
 const PRESETS = {
-  user_bigm: {
+  user_bigm_min: {
+    objType: "min",
+    vars: 2,
+    cons: 3,
+    obj: ["4", "1"],
+    constraints: [
+      { coeffs: ["3", "1"], op: "=", rhs: "3" },
+      { coeffs: ["4", "3"], op: ">=", rhs: "6" },
+      { coeffs: ["1", "2"], op: "<=", rhs: "3" },
+    ],
+  },
+  user_bigm_max: {
+    objType: "max",
     vars: 3,
     cons: 2,
     obj: ["2", "3", "-5"],
@@ -895,7 +927,8 @@ const PRESETS = {
       { coeffs: ["2", "-5", "1"], op: ">=", rhs: "10" },
     ],
   },
-  simplex: {
+  simplex_max: {
+    objType: "max",
     vars: 2,
     cons: 2,
     obj: ["3", "5"],
@@ -904,7 +937,18 @@ const PRESETS = {
       { coeffs: ["3", "2"], op: "<=", rhs: "18" },
     ],
   },
+  simplex_min: {
+    objType: "min",
+    vars: 2,
+    cons: 2,
+    obj: ["-2", "-3"],
+    constraints: [
+      { coeffs: ["1", "1"], op: "<=", rhs: "4" },
+      { coeffs: ["1", "0"], op: "<=", rhs: "2" },
+    ],
+  },
   tie_enter: {
+    objType: "max",
     vars: 2,
     cons: 2,
     obj: ["2", "2"],
@@ -914,6 +958,7 @@ const PRESETS = {
     ],
   },
   tie_leave: {
+    objType: "max",
     vars: 2,
     cons: 2,
     obj: ["3", "9"],
@@ -923,6 +968,7 @@ const PRESETS = {
     ],
   },
   infinite: {
+    objType: "max",
     vars: 2,
     cons: 2,
     obj: ["2", "4"],
@@ -932,6 +978,7 @@ const PRESETS = {
     ],
   },
   infeasible: {
+    objType: "max",
     vars: 2,
     cons: 2,
     obj: ["3", "2"],
@@ -941,6 +988,7 @@ const PRESETS = {
     ],
   },
   unbounded: {
+    objType: "max",
     vars: 2,
     cons: 2,
     obj: ["2", "1"],
@@ -954,6 +1002,10 @@ const PRESETS = {
 function buildForm(nVars, nCons, presetData = null) {
   objectiveInputsEl.innerHTML = "";
   constraintsContainerEl.innerHTML = "";
+
+  if (presetData && presetData.objType) {
+    objTypeSelect.value = presetData.objType;
+  }
 
   // تابع هدف
   for (let j = 0; j < nVars; j++) {
@@ -1136,7 +1188,7 @@ function renderResults(res) {
   }
 
   html += `<div class="std-equations">
-    <div><strong>Objective:</strong> ${res.stdObjText}</div>
+    <div><strong>Objective (${res.objType.toUpperCase()}):</strong> ${res.stdObjText}</div>
     ${res.standardConstraintTexts
       .map((eq, i) => `<div><strong>(${i + 1})</strong> ${eq}</div>`)
       .join("")}
@@ -1353,6 +1405,7 @@ clearBtn.addEventListener("click", () => {
 solveBtn.addEventListener("click", () => {
   hideError();
   try {
+    const objType = objTypeSelect.value;
     const nVars = parseInt(numVarsInput.value, 10);
     const nCons = parseInt(numConsInput.value, 10);
 
@@ -1372,16 +1425,16 @@ solveBtn.addEventListener("click", () => {
       rawConstraints.push({ coeffs, op, rhs });
     }
 
-    const result = solveLP(cObj, rawConstraints);
+    const result = solveLP(objType, cObj, rawConstraints);
     renderResults(result);
   } catch (err) {
     showError(err.message || "خطایی در پردازش ورودی‌ها رخ داد.");
   }
 });
 
-// بارگذاری اولیه با مثال فایل ارسالی شما
+// بارگذاری اولیه با مثال فایل جدید شما (Min / Big-M)
 window.addEventListener("DOMContentLoaded", () => {
-  const p = PRESETS.user_bigm;
+  const p = PRESETS.user_bigm_min;
   numVarsInput.value = p.vars;
   numConsInput.value = p.cons;
   buildForm(p.vars, p.cons, p);

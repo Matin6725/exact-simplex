@@ -8,7 +8,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>حل‌کننده دقیق سیمپلکس و روش M بزرگ (حالت Max)</title>
+  <title>حل‌کننده دقیق سیمپلکس و روش M بزرگ (Max و Min)</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -16,7 +16,7 @@
     <header class="app-header">
       <h1>حل‌کننده برنامه‌ریزی خطی (سیمپلکس و روش M بزرگ)</h1>
       <p class="subtitle">
-        محاسبات کاملاً کسری با ساده‌سازی خودکار (ب.م.م)، تشخیص خودکار روش حل، بررسی تمام حالات خاص و حل تمام مسیرها هنگام تساوی متغیر ورودی یا خروجی
+        پشتیبانی از حالت‌های Max و Min با محاسبات کاملاً کسری (ب.م.م خودکار)، تشخیص خودکار روش حل، بررسی تمام حالات خاص و حل تمام مسیرها هنگام تساوی
       </p>
     </header>
 
@@ -24,21 +24,23 @@
       <div class="dim-controls">
         <div class="input-group">
           <label for="numVars">تعداد متغیرها (X):</label>
-          <input type="number" id="numVars" min="1" max="10" value="3" />
+          <input type="number" id="numVars" min="1" max="10" value="2" />
         </div>
         <div class="input-group">
           <label for="numCons">تعداد محدودیت‌ها:</label>
-          <input type="number" id="numCons" min="1" max="10" value="2" />
+          <input type="number" id="numCons" min="1" max="10" value="3" />
         </div>
         <button type="button" id="buildBtn" class="btn btn-secondary">ساخت جدول ورودی</button>
       </div>
 
       <div class="presets">
         <span class="presets-label">مثال‌های آماده:</span>
-        <button type="button" class="btn btn-chip" data-preset="user_bigm">مثال فایل شما (M بزرگ)</button>
-        <button type="button" class="btn btn-chip" data-preset="simplex">سیمپلکس استاندارد</button>
-        <button type="button" class="btn btn-chip" data-preset="tie_enter">تساوی متغیر ورودی</button>
-        <button type="button" class="btn btn-chip" data-preset="tie_leave">تساوی متغیر خروجی</button>
+        <button type="button" class="btn btn-chip" data-preset="user_bigm_min">مثال فایل جدید (Min / M بزرگ)</button>
+        <button type="button" class="btn btn-chip" data-preset="user_bigm_max">مثال فایل قبلی (Max / M بزرگ)</button>
+        <button type="button" class="btn btn-chip" data-preset="simplex_max">سیمپلکس (Max)</button>
+        <button type="button" class="btn btn-chip" data-preset="simplex_min">سیمپلکس (Min)</button>
+        <button type="button" class="btn btn-chip" data-preset="tie_enter">تساوی ورودی</button>
+        <button type="button" class="btn btn-chip" data-preset="tie_leave">تساوی خروجی</button>
         <button type="button" class="btn btn-chip" data-preset="infinite">بی‌نهایت جواب</button>
         <button type="button" class="btn btn-chip" data-preset="infeasible">ناشدنی (بدون جواب)</button>
         <button type="button" class="btn btn-chip" data-preset="unbounded">نامحدود</button>
@@ -47,9 +49,15 @@
 
     <section class="card problem-form">
       <div class="form-block">
-        <h2>تابع هدف (فقط بیشینه‌سازی Max)</h2>
+        <h2>تابع هدف</h2>
         <div class="objective-row">
-          <span class="math-label" dir="ltr">Max Z =</span>
+          <div class="obj-prefix" dir="ltr">
+            <select id="objType" class="obj-type-select" aria-label="نوع بهینه‌سازی">
+              <option value="max">Max</option>
+              <option value="min">Min</option>
+            </select>
+            <span class="math-label">Z =</span>
+          </div>
           <div id="objectiveInputs" class="equation-inputs"></div>
         </div>
       </div>
